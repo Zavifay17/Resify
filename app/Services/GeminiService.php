@@ -269,11 +269,11 @@ PROMPT;
                 'description' => $recipe['description'],
                 'cooking_time_minutes' => $recipe['cooking_time_minutes'],
                 'difficulty' => $recipe['difficulty'],
-                                'servings' => $recipe['servings'],
-                                'used_ingredients' => $recipe['used_ingredients'],
-                                'missing_ingredients' => $recipe['missing_ingredients'],
-                                'instructions' => $recipe['instructions'],
-                                'chef_tips' => $recipe['chef_tips'],
+                        'servings' => $recipe['servings'],
+                        'used_ingredients' => $recipe['used_ingredients'],
+                        'missing_ingredients' => $recipe['missing_ingredients'],
+                        'instructions' => $recipe['instructions'],
+                        'chef_tips' => $recipe['chef_tips'],
             ]]];
                 }, 16, [$this->model]);
     }
@@ -738,6 +738,7 @@ PROMPT;
             try {
                 $response = Http::withoutVerifying()
                     ->timeout($timeout)
+                    ->connectTimeout(min(3, $timeout))
                     ->post("{$this->baseUrl}/{$model}:generateContent?key={$key}", $payload);
 
                 if ($response->successful()) {
