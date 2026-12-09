@@ -311,7 +311,14 @@ class HidanganFotoService
      * @param  array<int,string>  $bahan  Nama bahan, dipakai bila judul tidak menemukan foto
      * @return string|null  URL foto Wikimedia Commons atau null bila tidak ada yang meyakinkan
      */
-    public function cari(string $judul, ?string $wilayah = null, array $bahan = [], int $maksCari = 10): ?string
+    public function cari(
+        string $judul,
+        ?string $wilayah = null,
+        array $bahan = [],
+        int $maksCari = 10,
+        int $requestTimeout = 12,
+        int $retryCount = 1
+    ): ?string
     {
         $kandidat = $this->kandidat($judul, $wilayah, $bahan);
         $haram = $this->kataHaram($judul);
@@ -326,7 +333,7 @@ class HidanganFotoService
                 break;
             }
 
-            foreach ($this->hasilCommons($frasa) as $halaman) {
+            foreach ($this->hasilCommons($frasa, $requestTimeout, $retryCount) as $halaman) {
                 $gambar = data_get($halaman, 'imageinfo.0', []);
 
                 if (data_get($gambar, 'mime') !== 'image/jpeg') {
@@ -826,13 +833,17 @@ class HidanganFotoService
         return array_values(array_unique($haram));
     }
 
-    private function hasilCommons(string $kata): array
+    private function hasilCommons(string $kata, int $timeout = 12, int $retryCount = 1): array
     {
         try {
-            return Http::withHeaders(['User-Agent' => 'Resepify/1.0 (https://resepify.test; kontak developer@resepify.test)'])
-                ->timeout(12)
-                ->retry(1, 500, throw: false)
-                ->get(self::API, [
+            $request = Http::withHeaders(['User-Agent' => 'Resepify/1.0 (https://resepify.test; kontak developer@resepify.test)'])
+                ->timeout(max(1, $timeout));
+
+            if ($retryCount > 0) {
+                $request = $request->retry($retryCount, 500, throw: false);
+            }
+
+            return $request->get(self::API, [
                     'action' => 'query',
                     'format' => 'json',
                     'generator' => 'search',

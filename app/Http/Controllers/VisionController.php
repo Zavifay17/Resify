@@ -178,7 +178,9 @@ class VisionController extends Controller
                     (string) $recipe['title'],
                     null,
                     $ingredients,
-                    6
+                    12,
+                    1,
+                    0
                 );
             } catch (\Throwable) {
                 // Rekomendasi tetap berguna meski Wikimedia Commons tidak tersedia.
@@ -187,6 +189,11 @@ class VisionController extends Controller
             $recipe['image_url'] = $photo ?: asset('images/katalog/default-nusantara.svg');
             $recipe['image_credit'] = $photo ? 'Foto: Wikimedia Commons' : 'Foto belum tersedia';
             $recipe['image_source_url'] = $photo ? $this->commonsFilePageUrl($photo) : null;
+            $recipe['servings'] = max(1, (int) ($recipe['servings'] ?? 2));
+            $recipe['used_ingredients'] = is_array($recipe['used_ingredients'] ?? null) ? $recipe['used_ingredients'] : $ingredients;
+            $recipe['missing_ingredients'] = is_array($recipe['missing_ingredients'] ?? null) ? $recipe['missing_ingredients'] : [];
+            $recipe['instructions'] = is_array($recipe['instructions'] ?? null) ? $recipe['instructions'] : [];
+            $recipe['chef_tips'] = trim((string) ($recipe['chef_tips'] ?? ''));
         }
         unset($recipe);
 

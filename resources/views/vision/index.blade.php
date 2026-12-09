@@ -164,6 +164,22 @@
         this.recommendations = [];
         this.recommendationNotice = '';
 
+        const stages = [
+            { progress: 0.22, label: 'Mengirim bahan terdeteksi ke Gemini...' },
+            { progress: 0.44, label: 'Gemini sedang menyusun kombinasi resep...' },
+            { progress: 0.66, label: 'Mencari foto resep dari Wikimedia Commons...' },
+            { progress: 0.82, label: 'Menyiapkan takaran dan langkah memasak...' }
+        ];
+        let stageIndex = 0;
+        window.AiTunggu?.jalankan('rekomendasi', {
+            estimasi: 22000,
+            fase: stages[stageIndex].label
+        });
+        const progressTimer = window.setInterval(() => {
+            stageIndex = Math.min(stageIndex + 1, stages.length - 1);
+            window.AiTunggu?.geser('rekomendasi', stages[stageIndex].progress, stages[stageIndex].label);
+        }, 4500);
+
         try {
             const result = await window.Resepify.post('{{ route('vision.recommend') }}', {
                 ingredients: this.detectedItems.map(item => ({ item_name: item.item_name }))
@@ -171,19 +187,41 @@
 
             this.recommendations = result.data?.recipes || [];
             this.recommendationNotice = result.notice || '';
+            window.AiTunggu?.selesai('rekomendasi');
 
             if (this.recommendations.length === 0) {
                 window.Resepify.toast('Belum ada rekomendasi', 'Coba pilih bahan lain atau pindai foto yang lebih jelas.', 'info');
             }
         } catch (error) {
+            window.AiTunggu?.gagal('rekomendasi');
             Swal.fire({
                 icon: 'error',
                 title: 'Rekomendasi belum tersedia',
                 text: error.message || 'Gagal mencari resep dari bahan terdeteksi.'
             });
         } finally {
+            window.clearInterval(progressTimer);
             this.recommendationLoading = false;
         }
+    },
+
+    revealRecipe(element, index) {
+        element.style.setProperty('--reveal-order', index);
+        if (!('IntersectionObserver' in window)) {
+            element.classList.add('is-visible');
+            return;
+        }
+
+        const observer = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible');
+                    observer.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.14, rootMargin: '0px 0px -24px 0px' });
+
+        observer.observe(element);
     },
 
     getIcon(name) {
@@ -590,16 +628,26 @@
                     </div>
                 </div>
 
-                <div x-show="recommendationLoading" class="flex-center gap-8 text-muted text-sm" style="padding:16px">
-                    <span class="ai-titik" data-ai-titik="rekomendasi"><i></i><i></i><i></i></span>
-                    <span>Gemini sedang mencocokkan bahan dengan ide masakan...</span>
+                <div x-show="recommendationLoading">
+                    @include('partials.ai-wait', [
+                        'id' => 'rekomendasi',
+                        'ringkas' => true,
+                        'judul' => 'Gemini Sedang Meracik Rekomendasi Resep',
+                        'langkah' => [
+                            'Memadankan bahan yang terdeteksi',
+                            'Menyusun resep, takaran, dan porsi',
+                            'Mencari foto hidangan open-source',
+                            'Menyiapkan langkah dan tips memasak',
+                        ],
+                        'catatan' => 'Foto hidangan dicari dari Wikimedia Commons dan bukan dibuat oleh AI.',
+                    ])
                 </div>
 
                 <div x-show="recommendationNotice" class="alert alert-warn" style="margin:12px 16px 0" x-text="recommendationNotice"></div>
 
                 <div class="vision-recommendation-grid">
                     <template x-for="(recipe, index) in recommendations" :key="index">
-                        <article class="vision-recipe">
+                        <article class="vision-recipe" x-init="revealRecipe($el, index)">
                             <img :src="recipe.image_url" :alt="'Foto ' + recipe.title" loading="lazy">
                             <div class="vision-recipe-body">
                                 <div class="flex-between gap-8">
@@ -607,11 +655,44 @@
                                     <span class="chip chip-brand text-xs" x-text="(recipe.cooking_time_minutes || 25) + ' mnt'"></span>
                                 </div>
                                 <p class="text-xs text-muted" x-text="recipe.description"></p>
-                                <div class="flex-wrap flex gap-8" x-show="recipe.used_ingredients?.length">
-                                    <template x-for="ingredient in (recipe.used_ingredients || []).slice(0, 4)" :key="ingredient">
-                                        <span class="chip chip-info text-xs" x-text="typeof ingredient === 'string' ? ingredient : ingredient.name"></span>
-                                    </template>
+                                <div class="vision-recipe-meta">
+                                    <span class="chip chip-info text-xs" x-text="(recipe.difficulty || 'Mudah') + ' · ' + (recipe.servings || 2) + ' porsi'"></span>
                                 </div>
+                                <div class="vision-recipe-ingredients" x-show="recipe.used_ingredients?.length">
+                                    <strong>Bahan yang digunakan</strong>
+                                    <template x-for="ingredient in (recipe.used_ingredients || []).slice(0, 4)" :key="ingredient">
+                                        <span class="vision-recipe-ingredient" x-text="typeof ingredient === 'string' ? ingredient : [ingredient.quantity, ingredient.unit, ingredient.name || ingredient.item_name].filter(Boolean).join(' ')"></span>
+                                    </template>
+                                    <span class="text-xs text-muted" x-show="recipe.used_ingredients?.length > 4" x-text="'+' + (recipe.used_ingredients.length - 4) + ' bahan lainnya di detail resep'"></span>
+                                </div>
+                                <details class="vision-recipe-details">
+                                    <summary>Lihat detail resep lengkap</summary>
+                                    <div class="vision-recipe-detail-content">
+                                        <div x-show="recipe.missing_ingredients?.length">
+                                            <strong>Bumbu tambahan</strong>
+                                            <ul class="vision-detail-list">
+                                                <template x-for="ingredient in (recipe.missing_ingredients || [])" :key="ingredient.name">
+                                                    <li x-text="[ingredient.quantity, ingredient.unit, ingredient.name].filter(Boolean).join(' ')"></li>
+                                                </template>
+                                            </ul>
+                                        </div>
+                                        <div x-show="recipe.instructions?.length">
+                                            <strong>Langkah memasak</strong>
+                                            <ol class="vision-recipe-steps">
+                                                <template x-for="(step, stepIndex) in (recipe.instructions || [])" :key="step.step_number || stepIndex">
+                                                    <li>
+                                                        <span class="vision-step-number" x-text="step.step_number || stepIndex + 1"></span>
+                                                        <div>
+                                                            <span x-text="step.action"></span>
+                                                            <small x-show="step.estimated_minutes" x-text="step.estimated_minutes + ' menit'"></small>
+                                                        </div>
+                                                    </li>
+                                                </template>
+                                            </ol>
+                                        </div>
+                                        <p x-show="recipe.chef_tips" class="vision-chef-tip"><strong>Tips Resepify:</strong> <span x-text="recipe.chef_tips"></span></p>
+                                    </div>
+                                </details>
                                 <a x-show="recipe.image_source_url" class="vision-recipe-credit" :href="recipe.image_source_url" target="_blank" rel="noopener noreferrer" x-text="recipe.image_credit"></a>
                                 <span x-show="!recipe.image_source_url" class="vision-recipe-credit" x-text="recipe.image_credit"></span>
                             </div>

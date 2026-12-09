@@ -247,14 +247,21 @@ Kembalikan hanya JSON valid dengan struktur:
       "description": "Deskripsi singkat yang menjelaskan kecocokan resep dengan bahan pengguna",
       "cooking_time_minutes": 25,
       "difficulty": "Mudah",
-      "used_ingredients": ["Bahan yang digunakan"]
+            "servings": 2,
+            "used_ingredients": [{"name": "Nama bahan terdeteksi", "quantity": "2", "unit": "buah"}],
+            "missing_ingredients": [{"name": "Garam", "quantity": "secukupnya", "unit": "", "is_staple": true}],
+            "instructions": [
+                {"step_number": 1, "action": "Cuci dan siapkan bahan.", "estimated_minutes": 5},
+                {"step_number": 2, "action": "Masak bahan hingga matang dan bumbu meresap.", "estimated_minutes": 15}
+            ],
+            "chef_tips": "Tips praktis agar hasil masakan lebih lezat."
     }
   ]
 }
-Jangan membuat resep yang memerlukan bahan utama yang tidak terdeteksi. Usahakan tiap resep menggunakan kombinasi atau teknik memasak yang berbeda.
+Jangan membuat resep yang memerlukan bahan utama yang tidak terdeteksi. Usahakan tiap resep menggunakan kombinasi atau teknik memasak yang berbeda. Setiap resep wajib memiliki 3-5 langkah memasak yang jelas.
 PROMPT;
 
-        return $this->callGeminiJson('vision_recipe_recommendation', $prompt, function () use ($availableIngredients) {
+                return $this->callGeminiJson('vision_recipe_recommendation', $prompt, function () use ($availableIngredients) {
             $recipe = $this->getMockRecipeResponse($availableIngredients, 'Nusantara', 'Hidangan Utama');
 
             return ['recipes' => [[
@@ -262,9 +269,13 @@ PROMPT;
                 'description' => $recipe['description'],
                 'cooking_time_minutes' => $recipe['cooking_time_minutes'],
                 'difficulty' => $recipe['difficulty'],
-                'used_ingredients' => array_column($recipe['used_ingredients'], 'name'),
+                                'servings' => $recipe['servings'],
+                                'used_ingredients' => $recipe['used_ingredients'],
+                                'missing_ingredients' => $recipe['missing_ingredients'],
+                                'instructions' => $recipe['instructions'],
+                                'chef_tips' => $recipe['chef_tips'],
             ]]];
-        });
+                }, 16, [$this->model]);
     }
 
     /**
@@ -618,7 +629,13 @@ PROMPT;
     /**
      * Wrapper umum pemanggilan API Gemini dengan Strict JSON Schema & logging
      */
-    protected function callGeminiJson(string $actionType, string $prompt, \Closure $fallbackCallback): array
+    protected function callGeminiJson(
+        string $actionType,
+        string $prompt,
+        \Closure $fallbackCallback,
+        int $timeout = 35,
+        ?array $modelChain = null
+    ): array
     {
         $startTime = microtime(true);
 
@@ -639,7 +656,7 @@ PROMPT;
                 ]
             ];
 
-            $hasil = $this->kirimKeGemini($payload, 35);
+            $hasil = $this->kirimKeGemini($payload, $timeout, $modelChain);
 
             if (isset($hasil['text'])) {
                 $parsed = $this->cleanAndParseJson($hasil['text']);

@@ -612,18 +612,31 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
 .vision-recommendations .card-head { border-bottom: 1px solid var(--line); }
 .vision-recommendations .card-head h3 svg { width: 18px; height: 18px; color: var(--brand); }
 .vision-recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; padding: 16px; }
-.vision-recipe { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.vision-recipe { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); opacity: 0; transform: translateY(18px); transition: opacity .55s ease, transform .55s ease; transition-delay: calc(var(--reveal-order, 0) * 90ms); }
+.vision-recipe.is-visible { opacity: 1; transform: translateY(0); }
 .vision-recipe > img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--bg-alt); }
 .vision-recipe-body { display: grid; gap: 8px; padding: 12px; }
 .vision-recipe-body h4 { min-width: 0; margin: 0; }
 .vision-recipe-body p { margin: 0; }
+.vision-recipe-meta { display: flex; flex-wrap: wrap; }
+.vision-recipe-ingredients { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vision-recipe-ingredients > strong { flex-basis: 100%; font-size: 12px; }
+.vision-recipe-ingredient { padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--bg); color: var(--ink-soft); font-size: 11px; }
+.vision-recipe-details { border-top: 1px solid var(--line); padding-top: 8px; }
+.vision-recipe-details summary { color: var(--brand-dark); cursor: pointer; font-size: 12px; font-weight: 650; }
+.vision-recipe-detail-content { display: grid; gap: 12px; padding-top: 12px; font-size: 12px; }
+.vision-detail-list { margin: 5px 0 0; padding-left: 18px; color: var(--ink-soft); }
+.vision-recipe-steps { display: grid; gap: 9px; margin: 7px 0 0; padding: 0; list-style: none; }
+.vision-recipe-steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 8px; color: var(--ink-soft); }
+.vision-step-number { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-dark); font-size: 11px; font-weight: 700; }
+.vision-recipe-steps small { display: block; margin-top: 3px; color: var(--muted); }
+.vision-chef-tip { margin: 0; padding: 9px; border-radius: var(--radius); background: var(--warn-soft); color: #854d0e; }
 .vision-recipe-credit { color: var(--muted); font-size: 11px; }
 
 .conf-bar { height: 5px; border-radius: var(--radius-pill); background: var(--bg-alt); overflow: hidden; }
 .conf-bar > span { display: block; height: 100%; background: var(--ok); }
 
 /* ------------------------------------------------------------------ logs */
-.kv { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 8px 16px; font-size: 13.5px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; color: var(--ink); word-break: break-word; }
 
@@ -869,6 +882,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
     .ai-langkah li { opacity: 1; } .ai-langkah li::before { border-color: var(--brand); background: var(--brand); }
     .ai-wait.is-real .ai-bar span { transition: none; }
     .ai-titik.is-real i { transition: none; } .ai-titik.is-real i.is-nyala { transform: none; }
+    .vision-recipe { opacity: 1; transform: none; transition: none; }
+    .vision-loading-skeleton { animation: none; }
 }
 
 /* ------------------------------------------------------------------ print */

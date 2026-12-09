@@ -223,7 +223,14 @@ class DeteksiFotoTest extends TestCase
                             'description' => 'Tumis praktis dari sayuran yang terdeteksi.',
                             'cooking_time_minutes' => 20,
                             'difficulty' => 'Mudah',
-                            'used_ingredients' => ['Wortel', 'Buncis'],
+                            'servings' => 2,
+                            'used_ingredients' => [['name' => 'Wortel', 'quantity' => '2', 'unit' => 'buah']],
+                            'missing_ingredients' => [['name' => 'Garam', 'quantity' => 'secukupnya', 'unit' => '', 'is_staple' => true]],
+                            'instructions' => [
+                                ['step_number' => 1, 'action' => 'Cuci dan potong sayuran.', 'estimated_minutes' => 5],
+                                ['step_number' => 2, 'action' => 'Tumis hingga matang.', 'estimated_minutes' => 15],
+                            ],
+                            'chef_tips' => 'Jangan memasak sayur terlalu lama.',
                         ]]]),
                     ]]],
                 ]],
@@ -255,7 +262,12 @@ class DeteksiFotoTest extends TestCase
             ->assertJsonPath('data.recipes.0.title', 'Tumis Sayur Campur Gurih Sederhana')
             ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Stir_fried_mixed_vegetables.jpg/960px-Stir_fried_mixed_vegetables.jpg')
             ->assertJsonPath('data.recipes.0.image_credit', 'Foto: Wikimedia Commons')
-            ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Stir%20fried%20mixed%20vegetables.jpg');
+            ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Stir%20fried%20mixed%20vegetables.jpg')
+            ->assertJsonPath('data.recipes.0.servings', 2)
+            ->assertJsonPath('data.recipes.0.used_ingredients.0.name', 'Wortel')
+            ->assertJsonPath('data.recipes.0.missing_ingredients.0.name', 'Garam')
+            ->assertJsonPath('data.recipes.0.instructions.0.action', 'Cuci dan potong sayuran.')
+            ->assertJsonPath('data.recipes.0.chef_tips', 'Jangan memasak sayur terlalu lama.');
 
         $geminiRequest = collect(Http::recorded())->first(
             fn ($recorded) => str_contains($recorded[0]->url(), 'generativelanguage.googleapis.com')
@@ -263,6 +275,9 @@ class DeteksiFotoTest extends TestCase
         $prompt = $geminiRequest[0]->data()['contents'][0]['parts'][0]['text'];
 
         $this->assertStringContainsString('Wortel, Buncis', $prompt);
+        $this->assertSame(1, collect(Http::recorded())->filter(
+            fn ($recorded) => str_contains($recorded[0]->url(), 'generativelanguage.googleapis.com')
+        )->count());
     }
 
     public function test_rekomendasi_resep_mewajibkan_bahan_terdeteksi(): void
@@ -270,5 +285,21 @@ class DeteksiFotoTest extends TestCase
         $this->postJson(route('vision.recommend'), ['ingredients' => []])
             ->assertStatus(422)
             ->assertJsonValidationErrors('ingredients');
+    }
+
+    public function test_fallback_rekomendasi_menyediakan_detail_resep_tanpa_api_gemini(): void
+    {
+        config(['services.gemini.api_key' => '']);
+        Http::fake();
+
+        $result = app(\App\Services\GeminiService::class)
+            ->recommendRecipesFromIngredients(['Wortel', 'Buncis']);
+
+        $this->assertTrue($result['success']);
+        $this->assertTrue($result['is_simulated']);
+        $this->assertNotEmpty($result['data']['recipes'][0]['used_ingredients']);
+        $this->assertNotEmpty($result['data']['recipes'][0]['instructions']);
+        $this->assertNotEmpty($result['data']['recipes'][0]['chef_tips']);
+        Http::assertNothingSent();
     }
 }

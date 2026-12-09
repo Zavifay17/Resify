@@ -71,6 +71,19 @@ class AnimasiLoadingAiTest extends TestCase
             ->assertSee("AiTunggu?.selesai('deteksi')", false)
             ->assertSee("AiTunggu?.gagal('deteksi')", false);
 
+        $this->get('/vision')
+            ->assertOk()
+            ->assertSee('data-ai-wait="rekomendasi"', false)
+            ->assertSee('Gemini Sedang Meracik Rekomendasi Resep')
+            ->assertSee("AiTunggu?.jalankan('rekomendasi'", false)
+            ->assertSee("AiTunggu?.geser('rekomendasi'", false)
+            ->assertSee("AiTunggu?.selesai('rekomendasi')", false)
+            ->assertSee("AiTunggu?.gagal('rekomendasi')", false)
+            ->assertSee('revealRecipe($el, index)', false)
+            ->assertSee('Lihat detail resep lengkap')
+            ->assertSee('Langkah memasak')
+            ->assertSee('Tips Resepify:');
+
         $this->get('/recipes/generator')
             ->assertOk()
             ->assertSee('data-ai-wait="racik"', false)
