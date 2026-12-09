@@ -211,4 +211,64 @@ class DeteksiFotoTest extends TestCase
         $this->assertFileExists(public_path('storage/' . $relatif));
         Storage::disk('public')->delete($relatif);
     }
+
+    public function test_rekomendasi_resep_memakai_bahan_terdeteksi_dan_foto_wikimedia(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [[
+                        'text' => json_encode(['recipes' => [[
+                            'title' => 'Tumis Sayur Campur Gurih Sederhana',
+                            'description' => 'Tumis praktis dari sayuran yang terdeteksi.',
+                            'cooking_time_minutes' => 20,
+                            'difficulty' => 'Mudah',
+                            'used_ingredients' => ['Wortel', 'Buncis'],
+                        ]]]),
+                    ]]],
+                ]],
+                'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 20, 'totalTokenCount' => 30],
+            ], 200),
+            'commons.wikimedia.org/*' => Http::response([
+                'query' => ['pages' => [
+                    '123' => [
+                        'title' => 'File:Stir fried mixed vegetables.jpg',
+                        'imageinfo' => [[
+                            'mime' => 'image/jpeg',
+                            'thumburl' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Stir_fried_mixed_vegetables.jpg/960px-Stir_fried_mixed_vegetables.jpg',
+                            'url' => 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Stir_fried_mixed_vegetables.jpg',
+                        ]],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $response = $this->postJson(route('vision.recommend'), [
+            'ingredients' => [
+                ['item_name' => 'Wortel'],
+                ['item_name' => 'Buncis'],
+            ],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.recipes.0.title', 'Tumis Sayur Campur Gurih Sederhana')
+            ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Stir_fried_mixed_vegetables.jpg/960px-Stir_fried_mixed_vegetables.jpg')
+            ->assertJsonPath('data.recipes.0.image_credit', 'Foto: Wikimedia Commons')
+            ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Stir%20fried%20mixed%20vegetables.jpg');
+
+        $geminiRequest = collect(Http::recorded())->first(
+            fn ($recorded) => str_contains($recorded[0]->url(), 'generativelanguage.googleapis.com')
+        );
+        $prompt = $geminiRequest[0]->data()['contents'][0]['parts'][0]['text'];
+
+        $this->assertStringContainsString('Wortel, Buncis', $prompt);
+    }
+
+    public function test_rekomendasi_resep_mewajibkan_bahan_terdeteksi(): void
+    {
+        $this->postJson(route('vision.recommend'), ['ingredients' => []])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('ingredients');
+    }
 }

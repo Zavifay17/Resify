@@ -13,6 +13,9 @@
     selectedSample: null,
     loading: false,
     detectedItems: [],
+    recommendations: [],
+    recommendationLoading: false,
+    recommendationNotice: '',
     summary: '',
     latency: 0,
     demoNotice: '',
@@ -118,6 +121,7 @@
         this.capturedImage = null;
         this.previewUrl = null;
         this.detectedItems = [];
+        this.recommendations = [];
         this.summary = '';
         this.startCamera();
     },
@@ -129,6 +133,7 @@
             this.capturedImage = null;
             this.previewUrl = URL.createObjectURL(file);
             this.detectedItems = [];
+            this.recommendations = [];
             this.summary = '';
             this.demoNotice = '';
         }
@@ -139,14 +144,45 @@
         this.capturedImage = null;
         this.previewUrl = url;
         this.detectedItems = [];
+        this.recommendations = [];
         this.summary = '';
         this.demoNotice = '';
     },
 
     removeItem(index) {
         this.detectedItems.splice(index, 1);
+        this.recommendations = [];
         if (this.detectedItems.length === 0) {
             this.summary = 'Semua bahan hasil deteksi telah dibersihkan.';
+        }
+    },
+
+    async recommendRecipes() {
+        if (this.detectedItems.length === 0) return;
+
+        this.recommendationLoading = true;
+        this.recommendations = [];
+        this.recommendationNotice = '';
+
+        try {
+            const result = await window.Resepify.post('{{ route('vision.recommend') }}', {
+                ingredients: this.detectedItems.map(item => ({ item_name: item.item_name }))
+            });
+
+            this.recommendations = result.data?.recipes || [];
+            this.recommendationNotice = result.notice || '';
+
+            if (this.recommendations.length === 0) {
+                window.Resepify.toast('Belum ada rekomendasi', 'Coba pilih bahan lain atau pindai foto yang lebih jelas.', 'info');
+            }
+        } catch (error) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Rekomendasi belum tersedia',
+                text: error.message || 'Gagal mencari resep dari bahan terdeteksi.'
+            });
+        } finally {
+            this.recommendationLoading = false;
         }
     },
 
@@ -205,6 +241,7 @@
 
         this.loading = true;
         this.detectedItems = [];
+        this.recommendations = [];
         this.summary = '';
 
         window.AiTunggu?.jalankan('deteksi', {
@@ -522,16 +559,66 @@
                     </div>
 
                     <div class="card-foot flex-between">
-                        <button type="button" @click="detectedItems = []" class="btn btn-ghost btn-sm text-muted">
+                        <button type="button" @click="detectedItems = []; recommendations = []" class="btn btn-ghost btn-sm text-muted">
                             Bersihkan Hasil
                         </button>
-                        <button type="submit" class="btn btn-primary">
-                            <i data-lucide="check-check"></i>
-                            <span>Simpan Semua ke Inventaris</span>
-                        </button>
+                        <div class="vision-result-actions">
+                            <button type="button" @click="recommendRecipes()" :disabled="recommendationLoading || detectedItems.length === 0" class="btn btn-secondary">
+                                <span x-show="!recommendationLoading" class="flex-center gap-8">
+                                    <i data-lucide="sparkles"></i>
+                                    <span>Rekomendasikan Resep</span>
+                                </span>
+                                <span x-show="recommendationLoading" class="flex-center gap-8">
+                                    <span class="ai-titik" data-ai-titik="rekomendasi"><i></i><i></i><i></i></span>
+                                    <span>Mencari Resep...</span>
+                                </span>
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                <i data-lucide="check-check"></i>
+                                <span>Simpan Semua ke Inventaris</span>
+                            </button>
+                        </div>
                     </div>
                 </form>
             </div>
+
+            <section x-show="recommendationLoading || recommendations.length > 0" class="card vision-recommendations" x-cloak aria-live="polite">
+                <div class="card-head">
+                    <div>
+                        <h3 class="mb-0 flex-center gap-8"><i data-lucide="sparkles"></i> Rekomendasi dari Bahan Anda</h3>
+                        <p class="text-xs text-muted mb-0">Ide masakan disusun Gemini; foto dicari dari Wikimedia Commons, bukan dibuat AI.</p>
+                    </div>
+                </div>
+
+                <div x-show="recommendationLoading" class="flex-center gap-8 text-muted text-sm" style="padding:16px">
+                    <span class="ai-titik" data-ai-titik="rekomendasi"><i></i><i></i><i></i></span>
+                    <span>Gemini sedang mencocokkan bahan dengan ide masakan...</span>
+                </div>
+
+                <div x-show="recommendationNotice" class="alert alert-warn" style="margin:12px 16px 0" x-text="recommendationNotice"></div>
+
+                <div class="vision-recommendation-grid">
+                    <template x-for="(recipe, index) in recommendations" :key="index">
+                        <article class="vision-recipe">
+                            <img :src="recipe.image_url" :alt="'Foto ' + recipe.title" loading="lazy">
+                            <div class="vision-recipe-body">
+                                <div class="flex-between gap-8">
+                                    <h4 x-text="recipe.title"></h4>
+                                    <span class="chip chip-brand text-xs" x-text="(recipe.cooking_time_minutes || 25) + ' mnt'"></span>
+                                </div>
+                                <p class="text-xs text-muted" x-text="recipe.description"></p>
+                                <div class="flex-wrap flex gap-8" x-show="recipe.used_ingredients?.length">
+                                    <template x-for="ingredient in (recipe.used_ingredients || []).slice(0, 4)" :key="ingredient">
+                                        <span class="chip chip-info text-xs" x-text="typeof ingredient === 'string' ? ingredient : ingredient.name"></span>
+                                    </template>
+                                </div>
+                                <a x-show="recipe.image_source_url" class="vision-recipe-credit" :href="recipe.image_source_url" target="_blank" rel="noopener noreferrer" x-text="recipe.image_credit"></a>
+                                <span x-show="!recipe.image_source_url" class="vision-recipe-credit" x-text="recipe.image_credit"></span>
+                            </div>
+                        </article>
+                    </template>
+                </div>
+            </section>
         </div>
 
     </div>

@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/resepify.css') }}?v=20261125_v1">
+    <link rel="stylesheet" href="{{ asset('css/resepify.css') }}?v=20261209_v1">
 
     <script src="{{ asset('js/ai-wait.js') }}?v=20261125_v1"></script>
     <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" defer></script>

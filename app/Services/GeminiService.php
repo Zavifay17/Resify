@@ -225,6 +225,49 @@ PROMPT;
     }
 
     /**
+     * Sarankan beberapa ide resep langsung dari bahan yang baru dideteksi.
+     */
+    public function recommendRecipesFromIngredients(array $availableIngredients): array
+    {
+        $names = array_values(array_filter(array_map(function ($item) {
+            return trim((string) (is_array($item)
+                ? ($item['item_name'] ?? $item['name'] ?? '')
+                : $item));
+        }, $availableIngredients)));
+        $ingredientsList = implode(', ', $names);
+
+        $prompt = <<<PROMPT
+Anda adalah chef Resepify. Rekomendasikan maksimal 3 resep rumahan Indonesia yang berbeda dan masuk akal dibuat dari bahan terdeteksi berikut: [{$ingredientsList}].
+Gunakan bahan-bahan tersebut sebagai bahan utama. Bumbu dasar seperti garam, minyak, dan bawang boleh ditambahkan.
+Kembalikan hanya JSON valid dengan struktur:
+{
+  "recipes": [
+    {
+      "title": "Nama resep",
+      "description": "Deskripsi singkat yang menjelaskan kecocokan resep dengan bahan pengguna",
+      "cooking_time_minutes": 25,
+      "difficulty": "Mudah",
+      "used_ingredients": ["Bahan yang digunakan"]
+    }
+  ]
+}
+Jangan membuat resep yang memerlukan bahan utama yang tidak terdeteksi. Usahakan tiap resep menggunakan kombinasi atau teknik memasak yang berbeda.
+PROMPT;
+
+        return $this->callGeminiJson('vision_recipe_recommendation', $prompt, function () use ($availableIngredients) {
+            $recipe = $this->getMockRecipeResponse($availableIngredients, 'Nusantara', 'Hidangan Utama');
+
+            return ['recipes' => [[
+                'title' => $recipe['title'],
+                'description' => $recipe['description'],
+                'cooking_time_minutes' => $recipe['cooking_time_minutes'],
+                'difficulty' => $recipe['difficulty'],
+                'used_ingredients' => array_column($recipe['used_ingredients'], 'name'),
+            ]]];
+        });
+    }
+
+    /**
      * Vision AI: Deteksi Bahan Masakan dari Foto Kulkas / Keranjang Belanja
      */
     public function analyzeFridgeVision(string $imagePathOrBase64, string $mimeType = 'image/jpeg'): array

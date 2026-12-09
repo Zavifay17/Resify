@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\GeminiService;
+use App\Services\HidanganFotoService;
 use App\Services\InventoryService;
 use App\Services\SupabaseService;
 use Illuminate\Http\Request;
@@ -12,15 +13,18 @@ use Illuminate\Support\Facades\Storage;
 class VisionController extends Controller
 {
     protected GeminiService $geminiService;
+    protected HidanganFotoService $fotoService;
     protected InventoryService $inventoryService;
     protected SupabaseService $supabaseService;
 
     public function __construct(
         GeminiService $geminiService,
+        HidanganFotoService $fotoService,
         InventoryService $inventoryService,
         SupabaseService $supabaseService
     ) {
         $this->geminiService = $geminiService;
+        $this->fotoService = $fotoService;
         $this->inventoryService = $inventoryService;
         $this->supabaseService = $supabaseService;
     }
@@ -139,6 +143,76 @@ class VisionController extends Controller
         return response()->json(array_merge($result, [
             'image_url' => $imageUrl
         ]));
+    }
+
+    public function recommendRecipes(Request $request)
+    {
+        $validated = $request->validate([
+            'ingredients' => 'required|array|min:1|max:30',
+            'ingredients.*.item_name' => 'required|string|max:120',
+        ]);
+
+        $ingredients = array_values(array_unique(array_filter(array_map(
+            fn ($item) => trim($item['item_name']),
+            $validated['ingredients']
+        ))));
+
+        if ($ingredients === []) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pilih setidaknya satu bahan untuk mencari rekomendasi resep.',
+            ], 422);
+        }
+
+        $result = $this->geminiService->recommendRecipesFromIngredients($ingredients);
+        $recipes = array_slice(array_values(array_filter(
+            (array) data_get($result, 'data.recipes', []),
+            fn ($recipe) => is_array($recipe) && !empty($recipe['title'])
+        )), 0, 3);
+
+        foreach ($recipes as &$recipe) {
+            $photo = null;
+
+            try {
+                $photo = $this->fotoService->cari(
+                    (string) $recipe['title'],
+                    null,
+                    $ingredients,
+                    6
+                );
+            } catch (\Throwable) {
+                // Rekomendasi tetap berguna meski Wikimedia Commons tidak tersedia.
+            }
+
+            $recipe['image_url'] = $photo ?: asset('images/katalog/default-nusantara.svg');
+            $recipe['image_credit'] = $photo ? 'Foto: Wikimedia Commons' : 'Foto belum tersedia';
+            $recipe['image_source_url'] = $photo ? $this->commonsFilePageUrl($photo) : null;
+        }
+        unset($recipe);
+
+        $result['data']['recipes'] = $recipes;
+
+        return response()->json($result);
+    }
+
+    private function commonsFilePageUrl(string $imageUrl): ?string
+    {
+        $path = parse_url($imageUrl, PHP_URL_PATH);
+        if (!is_string($path) || $path === '') {
+            return null;
+        }
+
+        $segments = array_values(array_filter(explode('/', trim($path, '/'))));
+        $thumbIndex = array_search('thumb', $segments, true);
+        $filename = $thumbIndex !== false
+            ? ($segments[$thumbIndex + 3] ?? '')
+            : basename($path);
+
+        if ($filename === '') {
+            return null;
+        }
+
+        return 'https://commons.wikimedia.org/wiki/File:' . rawurlencode(str_replace('_', ' ', rawurldecode($filename)));
     }
 
     public function saveBatch(Request $request)

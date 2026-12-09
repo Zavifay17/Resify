@@ -47,6 +47,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('vision')->name('vision.')->group(function () {
         Route::get('/', [VisionController::class, 'index'])->name('index');
         Route::post('/analyze', [VisionController::class, 'analyze'])->name('analyze');
+        Route::post('/recommend-recipes', [VisionController::class, 'recommendRecipes'])->name('recommend');
         Route::post('/save-batch', [VisionController::class, 'saveBatch'])->name('save-batch');
     });
 
