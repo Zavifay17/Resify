@@ -150,6 +150,7 @@ class VisionController extends Controller
         $validated = $request->validate([
             'ingredients' => 'required|array|min:1|max:30',
             'ingredients.*.item_name' => 'required|string|max:120',
+            'ingredients.*.category' => 'nullable|string|max:80',
         ]);
 
         $ingredients = array_values(array_unique(array_filter(array_map(
@@ -170,6 +171,23 @@ class VisionController extends Controller
             fn ($recipe) => is_array($recipe) && !empty($recipe['title'])
         )), 0, 3);
 
+        $ingredientsForPhotos = collect($validated['ingredients'])
+            ->reject(function ($item) {
+                $name = trim((string) ($item['item_name'] ?? ''));
+                $category = strtolower(trim((string) ($item['category'] ?? '')));
+
+                return $category === 'bumbu instan & kemasan'
+                    || preg_match('/\b(sachet|bungkus|kemasan|kaldu|bumbu instan|royco|masako|sajiku|racik|kecap|saus|minyak|garam|merica|lada|gula)\b/i', $name);
+            })
+            ->pluck('item_name')
+            ->map(fn ($name) => trim((string) $name))
+            ->filter()
+            ->unique()
+            ->take(2)
+            ->values()
+            ->all();
+        $ingredientsForPhotos = $ingredientsForPhotos ?: $ingredients;
+
         foreach ($recipes as &$recipe) {
             $photo = null;
             $photoIsIngredientFallback = false;
@@ -180,26 +198,24 @@ class VisionController extends Controller
                     null,
                     $ingredients,
                     1,
-                    6,
+                    4,
                     0
                 );
 
                 if (!$photo) {
-                    $usedIngredient = $recipe['used_ingredients'][0] ?? $ingredients[0];
-                    $mainIngredient = trim((string) (is_array($usedIngredient)
-                        ? ($usedIngredient['name'] ?? $usedIngredient['item_name'] ?? '')
-                        : $usedIngredient));
-
-                    if ($mainIngredient !== '') {
+                    foreach ($ingredientsForPhotos as $mainIngredient) {
                         $photo = $this->fotoService->cari(
                             $mainIngredient . ' Goreng',
                             null,
                             [$mainIngredient],
                             1,
-                            6,
+                            4,
                             0
                         );
-                        $photoIsIngredientFallback = (bool) $photo;
+                        if ($photo) {
+                            $photoIsIngredientFallback = true;
+                            break;
+                        }
                     }
                 }
             } catch (\Throwable) {

@@ -235,10 +235,11 @@ PROMPT;
                 : $item));
         }, $availableIngredients)));
         $ingredientsList = implode(', ', $names);
+        $fallbackRecipes = $this->getMockVisionRecipeRecommendations($names);
 
         $prompt = <<<PROMPT
-Anda adalah chef Resepify. Rekomendasikan maksimal 3 resep rumahan Indonesia yang berbeda dan masuk akal dibuat dari bahan terdeteksi berikut: [{$ingredientsList}].
-Gunakan bahan-bahan tersebut sebagai bahan utama. Bumbu dasar seperti garam, minyak, dan bawang boleh ditambahkan.
+Anda adalah chef Resepify. Buat TEPAT 3 rekomendasi resep rumahan Indonesia yang berbeda dan masuk akal dibuat dari bahan terdeteksi berikut: [{$ingredientsList}].
+Setiap resep harus punya teknik atau karakter berbeda. Gunakan bahan terdeteksi sebagai bahan utama; bumbu dasar seperti garam, minyak, dan bawang boleh ditambahkan.
 Kembalikan hanya JSON valid dengan struktur:
 {
   "recipes": [
@@ -258,24 +259,82 @@ Kembalikan hanya JSON valid dengan struktur:
     }
   ]
 }
-Jangan membuat resep yang memerlukan bahan utama yang tidak terdeteksi. Usahakan tiap resep menggunakan kombinasi atau teknik memasak yang berbeda. Setiap resep wajib memiliki 3-5 langkah memasak yang jelas.
+Jangan membuat resep yang memerlukan bahan utama yang tidak terdeteksi. Setiap resep wajib memiliki 3-5 langkah memasak yang jelas. Jangan mengembalikan hanya satu resep.
 PROMPT;
 
-                return $this->callGeminiJson('vision_recipe_recommendation', $prompt, function () use ($availableIngredients) {
-            $recipe = $this->getMockRecipeResponse($availableIngredients, 'Nusantara', 'Hidangan Utama');
+        $result = $this->callGeminiJson(
+            'vision_recipe_recommendation',
+            $prompt,
+            fn () => ['recipes' => $fallbackRecipes],
+            16,
+            [$this->model]
+        );
 
-            return ['recipes' => [[
-                'title' => $recipe['title'],
-                'description' => $recipe['description'],
-                'cooking_time_minutes' => $recipe['cooking_time_minutes'],
-                'difficulty' => $recipe['difficulty'],
-                        'servings' => $recipe['servings'],
-                        'used_ingredients' => $recipe['used_ingredients'],
-                        'missing_ingredients' => $recipe['missing_ingredients'],
-                        'instructions' => $recipe['instructions'],
-                        'chef_tips' => $recipe['chef_tips'],
-            ]]];
-                }, 16, [$this->model]);
+        $recipes = array_values(array_filter(
+            (array) data_get($result, 'data.recipes', []),
+            fn ($recipe) => is_array($recipe) && !empty($recipe['title'])
+        ));
+        $titles = array_map(fn ($recipe) => strtolower(trim($recipe['title'])), $recipes);
+
+        foreach ($fallbackRecipes as $recipe) {
+            if (count($recipes) >= 3) {
+                break;
+            }
+
+            if (!in_array(strtolower(trim($recipe['title'])), $titles, true)) {
+                $recipes[] = $recipe;
+                $titles[] = strtolower(trim($recipe['title']));
+            }
+        }
+
+        $result['data']['recipes'] = array_slice($recipes, 0, 3);
+
+        return $result;
+    }
+
+    private function getMockVisionRecipeRecommendations(array $ingredients): array
+    {
+        $ingredientsUtama = array_values(array_filter($ingredients, fn ($name) => !preg_match(
+            '/\b(sachet|bungkus|kemasan|kaldu|bumbu instan|royco|masako|sajiku|racik|kecap|saus|minyak|garam|merica|lada|gula)\b/i',
+            $name
+        )));
+        $ingredientsUtama = $ingredientsUtama ?: $ingredients;
+        $base = $this->getMockRecipeResponse($ingredientsUtama, 'Nusantara', 'Hidangan Utama');
+        $names = array_column($base['used_ingredients'], 'name');
+        $pair = implode(' dan ', array_slice($names, 0, 2));
+        $pair = $pair !== '' ? $pair : 'bahan pilihan';
+
+        $oseng = array_merge($base, [
+            'title' => "Oseng {$pair} Bumbu Kecap",
+            'description' => "Oseng cepat dengan rasa gurih-manis yang memanfaatkan {$pair}.",
+            'cooking_time_minutes' => 20,
+            'instructions' => [
+                ['step_number' => 1, 'action' => "Cuci dan siapkan {$pair}; iris bahan sesuai kebutuhan.", 'estimated_minutes' => 5],
+                ['step_number' => 2, 'action' => 'Tumis bawang dan bumbu dasar sampai harum.', 'estimated_minutes' => 4],
+                ['step_number' => 3, 'action' => "Masukkan {$pair}, lalu oseng sampai matang merata.", 'estimated_minutes' => 7],
+                ['step_number' => 4, 'action' => 'Tambahkan kecap, koreksi rasa, lalu sajikan hangat.', 'estimated_minutes' => 4],
+            ],
+            'chef_tips' => 'Masak dengan api besar dan aduk singkat agar tekstur bahan tetap terjaga.',
+        ]);
+
+        $soup = array_merge($base, [
+            'title' => "Sup Rumahan {$pair} Kuah Bening",
+            'description' => "Sup hangat berkuah ringan yang mengolah {$pair} menjadi hidangan rumahan sederhana.",
+            'cooking_time_minutes' => 30,
+            'missing_ingredients' => array_merge(
+                [['name' => 'Air', 'quantity' => '500', 'unit' => 'ml', 'is_staple' => true]],
+                $base['missing_ingredients']
+            ),
+            'instructions' => [
+                ['step_number' => 1, 'action' => "Cuci dan potong {$pair} sesuai ukuran sajian.", 'estimated_minutes' => 6],
+                ['step_number' => 2, 'action' => 'Didihkan air bersama bawang dan bumbu dasar.', 'estimated_minutes' => 8],
+                ['step_number' => 3, 'action' => "Masukkan {$pair}; masak sampai matang dan kuah terasa gurih.", 'estimated_minutes' => 12],
+                ['step_number' => 4, 'action' => 'Koreksi rasa dan sajikan sup selagi hangat.', 'estimated_minutes' => 4],
+            ],
+            'chef_tips' => 'Masukkan bahan yang cepat lunak belakangan agar tidak hancur di dalam kuah.',
+        ]);
+
+        return [$base, $oseng, $soup];
     }
 
     /**

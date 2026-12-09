@@ -259,6 +259,7 @@ class DeteksiFotoTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
+            ->assertJsonCount(3, 'data.recipes')
             ->assertJsonPath('data.recipes.0.title', 'Tumis Sayur Campur')
             ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Tumis_Sayur_Campur.jpg/960px-Tumis_Sayur_Campur.jpg')
             ->assertJsonPath('data.recipes.0.image_credit', 'Foto: Wikimedia Commons')
@@ -335,6 +336,56 @@ class DeteksiFotoTest extends TestCase
             ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Tempe%20Goreng.jpg');
     }
 
+    public function test_foto_rekomendasi_melewati_bumbu_kemasan_dan_memakai_bahan_masakan(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [[
+                        'text' => json_encode(['recipes' => [[
+                            'title' => 'Tumis Campur Cabai Merah dan Cabai Hijau',
+                            'description' => 'Tumis cabai rumahan.',
+                            'cooking_time_minutes' => 20,
+                            'difficulty' => 'Mudah',
+                            'used_ingredients' => [['name' => 'Royco Kaldu Ayam (sachet)', 'quantity' => '1', 'unit' => 'sachet']],
+                        ]]]),
+                    ]]],
+                ]],
+                'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 20, 'totalTokenCount' => 30],
+            ], 200),
+            'commons.wikimedia.org/*' => function ($request) {
+                if (data_get($request->data(), 'gsrsearch') !== 'cabe goreng') {
+                    return Http::response(['query' => ['pages' => []]], 200);
+                }
+
+                return Http::response([
+                    'query' => ['pages' => [
+                        '789' => [
+                            'title' => 'File:Tahu isi goreng plus cabe rawit.jpg',
+                            'imageinfo' => [[
+                                'mime' => 'image/jpeg',
+                                'thumburl' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Tahu_isi_goreng_plus_cabe_rawit.jpg/960px-Tahu_isi_goreng_plus_cabe_rawit.jpg',
+                                'url' => 'https://upload.wikimedia.org/wikipedia/commons/2/28/Tahu_isi_goreng_plus_cabe_rawit.jpg',
+                            ]],
+                        ],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $this->postJson(route('vision.recommend'), [
+            'ingredients' => [
+                ['item_name' => 'Royco Kaldu Ayam (sachet)', 'category' => 'Bumbu Instan & Kemasan'],
+                ['item_name' => 'Cabe Merah Besar', 'category' => 'Bumbu Dapur'],
+                ['item_name' => 'Cabe Hijau Besar', 'category' => 'Bumbu Dapur'],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonCount(3, 'data.recipes')
+            ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Tahu_isi_goreng_plus_cabe_rawit.jpg/960px-Tahu_isi_goreng_plus_cabe_rawit.jpg')
+            ->assertJsonPath('data.recipes.0.image_credit', 'Foto hidangan terkait bahan: Wikimedia Commons');
+    }
+
     public function test_fallback_rekomendasi_menyediakan_detail_resep_tanpa_api_gemini(): void
     {
         config(['services.gemini.api_key' => '']);
@@ -345,6 +396,8 @@ class DeteksiFotoTest extends TestCase
 
         $this->assertTrue($result['success']);
         $this->assertTrue($result['is_simulated']);
+        $this->assertCount(3, $result['data']['recipes']);
+        $this->assertCount(3, array_unique(array_column($result['data']['recipes'], 'title')));
         $this->assertNotEmpty($result['data']['recipes'][0]['used_ingredients']);
         $this->assertNotEmpty($result['data']['recipes'][0]['instructions']);
         $this->assertNotEmpty($result['data']['recipes'][0]['chef_tips']);

@@ -182,7 +182,10 @@
 
         try {
             const result = await window.Resepify.post('{{ route('vision.recommend') }}', {
-                ingredients: this.detectedItems.map(item => ({ item_name: item.item_name }))
+                ingredients: this.detectedItems.map(item => ({
+                    item_name: item.item_name,
+                    category: item.category || ''
+                }))
             });
 
             this.recommendations = result.data?.recipes || [];
