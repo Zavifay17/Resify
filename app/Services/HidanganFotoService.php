@@ -838,7 +838,7 @@ class HidanganFotoService
         try {
             $request = Http::withHeaders(['User-Agent' => 'Resepify/1.0 (https://resepify.test; kontak developer@resepify.test)'])
                 ->timeout(max(1, $timeout))
-                ->connectTimeout(min(3, max(1, $timeout)));
+                ->connectTimeout(min(5, max(1, $timeout)));
 
             if ($retryCount > 0) {
                 $request = $request->retry($retryCount, 500, throw: false);

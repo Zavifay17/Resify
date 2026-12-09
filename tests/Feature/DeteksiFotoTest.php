@@ -219,7 +219,7 @@ class DeteksiFotoTest extends TestCase
                 'candidates' => [[
                     'content' => ['parts' => [[
                         'text' => json_encode(['recipes' => [[
-                            'title' => 'Tumis Sayur Campur Gurih Sederhana',
+                            'title' => 'Tumis Sayur Campur',
                             'description' => 'Tumis praktis dari sayuran yang terdeteksi.',
                             'cooking_time_minutes' => 20,
                             'difficulty' => 'Mudah',
@@ -239,11 +239,11 @@ class DeteksiFotoTest extends TestCase
             'commons.wikimedia.org/*' => Http::response([
                 'query' => ['pages' => [
                     '123' => [
-                        'title' => 'File:Stir fried mixed vegetables.jpg',
+                        'title' => 'File:Tumis Sayur Campur.jpg',
                         'imageinfo' => [[
                             'mime' => 'image/jpeg',
-                            'thumburl' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Stir_fried_mixed_vegetables.jpg/960px-Stir_fried_mixed_vegetables.jpg',
-                            'url' => 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Stir_fried_mixed_vegetables.jpg',
+                            'thumburl' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Tumis_Sayur_Campur.jpg/960px-Tumis_Sayur_Campur.jpg',
+                            'url' => 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Tumis_Sayur_Campur.jpg',
                         ]],
                     ],
                 ]],
@@ -259,10 +259,10 @@ class DeteksiFotoTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.recipes.0.title', 'Tumis Sayur Campur Gurih Sederhana')
-            ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Stir_fried_mixed_vegetables.jpg/960px-Stir_fried_mixed_vegetables.jpg')
+            ->assertJsonPath('data.recipes.0.title', 'Tumis Sayur Campur')
+            ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Tumis_Sayur_Campur.jpg/960px-Tumis_Sayur_Campur.jpg')
             ->assertJsonPath('data.recipes.0.image_credit', 'Foto: Wikimedia Commons')
-            ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Stir%20fried%20mixed%20vegetables.jpg')
+            ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Tumis%20Sayur%20Campur.jpg')
             ->assertJsonPath('data.recipes.0.servings', 2)
             ->assertJsonPath('data.recipes.0.used_ingredients.0.name', 'Wortel')
             ->assertJsonPath('data.recipes.0.missing_ingredients.0.name', 'Garam')
@@ -285,6 +285,54 @@ class DeteksiFotoTest extends TestCase
         $this->postJson(route('vision.recommend'), ['ingredients' => []])
             ->assertStatus(422)
             ->assertJsonValidationErrors('ingredients');
+    }
+
+    public function test_rekomendasi_memakai_foto_bahan_terkait_jika_judul_tidak_cocok(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [[
+                        'text' => json_encode(['recipes' => [[
+                            'title' => 'Oseng Tempe Cabai Hijau',
+                            'description' => 'Oseng tempe pedas.',
+                            'cooking_time_minutes' => 20,
+                            'difficulty' => 'Mudah',
+                            'used_ingredients' => [['name' => 'Tempe', 'quantity' => '1', 'unit' => 'papan']],
+                            'instructions' => [['step_number' => 1, 'action' => 'Oseng hingga matang.', 'estimated_minutes' => 15]],
+                        ]]]),
+                    ]]],
+                ]],
+                'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 20, 'totalTokenCount' => 30],
+            ], 200),
+            'commons.wikimedia.org/*' => function ($request) {
+                $query = (string) data_get($request->data(), 'gsrsearch', '');
+                if ($query !== 'tempe goreng') {
+                    return Http::response(['query' => ['pages' => []]], 200);
+                }
+
+                return Http::response([
+                    'query' => ['pages' => [
+                        '456' => [
+                            'title' => 'File:Tempe Goreng.jpg',
+                            'imageinfo' => [[
+                                'mime' => 'image/jpeg',
+                                'thumburl' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Tempe_Goreng.jpg/960px-Tempe_Goreng.jpg',
+                                'url' => 'https://upload.wikimedia.org/wikipedia/commons/3/3f/Tempe_Goreng.jpg',
+                            ]],
+                        ],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $this->postJson(route('vision.recommend'), [
+            'ingredients' => [['item_name' => 'Tempe'], ['item_name' => 'Cabai Hijau Besar']],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.recipes.0.image_url', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Tempe_Goreng.jpg/960px-Tempe_Goreng.jpg')
+            ->assertJsonPath('data.recipes.0.image_credit', 'Foto hidangan terkait bahan: Wikimedia Commons')
+            ->assertJsonPath('data.recipes.0.image_source_url', 'https://commons.wikimedia.org/wiki/File:Tempe%20Goreng.jpg');
     }
 
     public function test_fallback_rekomendasi_menyediakan_detail_resep_tanpa_api_gemini(): void

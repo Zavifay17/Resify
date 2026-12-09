@@ -172,22 +172,44 @@ class VisionController extends Controller
 
         foreach ($recipes as &$recipe) {
             $photo = null;
+            $photoIsIngredientFallback = false;
 
             try {
                 $photo = $this->fotoService->cari(
                     (string) $recipe['title'],
                     null,
                     $ingredients,
-                    12,
                     1,
+                    6,
                     0
                 );
+
+                if (!$photo) {
+                    $usedIngredient = $recipe['used_ingredients'][0] ?? $ingredients[0];
+                    $mainIngredient = trim((string) (is_array($usedIngredient)
+                        ? ($usedIngredient['name'] ?? $usedIngredient['item_name'] ?? '')
+                        : $usedIngredient));
+
+                    if ($mainIngredient !== '') {
+                        $photo = $this->fotoService->cari(
+                            $mainIngredient . ' Goreng',
+                            null,
+                            [$mainIngredient],
+                            1,
+                            6,
+                            0
+                        );
+                        $photoIsIngredientFallback = (bool) $photo;
+                    }
+                }
             } catch (\Throwable) {
                 // Rekomendasi tetap berguna meski Wikimedia Commons tidak tersedia.
             }
 
             $recipe['image_url'] = $photo ?: asset('images/katalog/default-nusantara.svg');
-            $recipe['image_credit'] = $photo ? 'Foto: Wikimedia Commons' : 'Foto belum tersedia';
+            $recipe['image_credit'] = $photo
+                ? ($photoIsIngredientFallback ? 'Foto hidangan terkait bahan: Wikimedia Commons' : 'Foto: Wikimedia Commons')
+                : 'Foto belum tersedia';
             $recipe['image_source_url'] = $photo ? $this->commonsFilePageUrl($photo) : null;
             $recipe['servings'] = max(1, (int) ($recipe['servings'] ?? 2));
             $recipe['used_ingredients'] = is_array($recipe['used_ingredients'] ?? null) ? $recipe['used_ingredients'] : $ingredients;
